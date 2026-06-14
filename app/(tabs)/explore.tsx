@@ -1,112 +1,264 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { WebView } from "react-native-webview";
+import { Ionicons, Foundation, Entypo } from "@expo/vector-icons";
 
-import { Collapsible } from '@/components/ui/collapsible';
-import { ExternalLink } from '@/components/external-link';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Fonts } from '@/constants/theme';
+const SETUP_URL = "http://192.168.4.1";
+const MAX_RETRY_ATTEMPTS = 4;
+const RETRY_DELAY_MS = 1500;
 
-export default function TabTwoScreen() {
+export default function SetupScreen() {
+  const [loadError, setLoadError] = useState(false);
+  const [currentUrl, setCurrentUrl] = useState(SETUP_URL);
+  const [retryCount, setRetryCount] = useState(0);
+  const webViewRef = useRef<WebView>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+      }
+    };
+  }, []);
+
+  const reloadCurrentPage = () => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
+    setLoadError(false);
+    webViewRef.current?.reload();
+  };
+  const homePage = () => {
+  if (retryTimerRef.current) {
+    clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = null;
+  }
+
+  setLoadError(false);
+
+  setCurrentUrl(SETUP_URL);
+};
+
+  const scheduleRetry = () => {
+    if (retryTimerRef.current) {
+      return;
+    }
+
+    if (retryCount >= MAX_RETRY_ATTEMPTS) {
+      return;
+    }
+
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      setRetryCount((count) => count + 1);
+      setLoadError(false);
+      webViewRef.current?.reload();
+    }, RETRY_DELAY_MS);
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
-      headerImage={
-        <IconSymbol
-          size={310}
-          color="#808080"
-          name="chevron.left.forwardslash.chevron.right"
-          style={styles.headerImage}
+    <View style={styles.screen}>
+      <Pressable
+        onPress={reloadCurrentPage}
+        style={({ pressed }) => [
+          styles.refreshButton,
+          pressed && styles.refreshButtonPressed,
+        ]}
+      >
+        <Ionicons name="refresh" size={22} color="#fff" />
+      </Pressable>
+      <Pressable
+        onPress={homePage}
+        style={({ pressed }) => [
+          styles.homeButton,
+          pressed && styles.homeButtonPressed,
+        ]}
+      >
+        <Entypo name="home" size={22} color="#fff" />
+      </Pressable>
+      <View style={styles.webCard}>
+        <WebView
+          ref={webViewRef}
+          source={{ uri: currentUrl }}
+          style={styles.webview}
+          originWhitelist={["*"]}
+          startInLoadingState
+          onLoadStart={() => {
+            setLoadError(false);
+          }}
+          onNavigationStateChange={(event) => {
+            if (event.url && event.url !== currentUrl) {
+              setCurrentUrl(event.url);
+              setRetryCount(0);
+            }
+          }}
+          onLoadEnd={(event) => {
+            if (
+              "nativeEvent" in event &&
+              "url" in event.nativeEvent &&
+              event.nativeEvent.url
+            ) {
+              if (event.nativeEvent.url !== currentUrl) {
+                setCurrentUrl(event.nativeEvent.url);
+                setRetryCount(0);
+              }
+            }
+          }}
+          renderLoading={() => (
+            <View style={styles.loader}>
+              <ActivityIndicator color="#0B5CAD" />
+            </View>
+          )}
+          onError={() => {
+            setLoadError(true);
+            scheduleRetry();
+          }}
         />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText
-          type="title"
-          style={{
-            fontFamily: Fonts.rounded,
-          }}>
-          Explore
-        </ThemedText>
-      </ThemedView>
-      <ThemedText>This app includes example code to help you get started.</ThemedText>
-      <Collapsible title="File-based routing">
-        <ThemedText>
-          This app has two screens:{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/explore.tsx</ThemedText>
-        </ThemedText>
-        <ThemedText>
-          The layout file in <ThemedText type="defaultSemiBold">app/(tabs)/_layout.tsx</ThemedText>{' '}
-          sets up the tab navigator.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/router/introduction">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Android, iOS, and web support">
-        <ThemedText>
-          You can open this project on Android, iOS, and the web. To open the web version, press{' '}
-          <ThemedText type="defaultSemiBold">w</ThemedText> in the terminal running this project.
-        </ThemedText>
-      </Collapsible>
-      <Collapsible title="Images">
-        <ThemedText>
-          For static images, you can use the <ThemedText type="defaultSemiBold">@2x</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">@3x</ThemedText> suffixes to provide files for
-          different screen densities
-        </ThemedText>
-        <Image
-          source={require('@/assets/images/react-logo.png')}
-          style={{ width: 100, height: 100, alignSelf: 'center' }}
-        />
-        <ExternalLink href="https://reactnative.dev/docs/images">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Light and dark mode components">
-        <ThemedText>
-          This template has light and dark mode support. The{' '}
-          <ThemedText type="defaultSemiBold">useColorScheme()</ThemedText> hook lets you inspect
-          what the user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Animations">
-        <ThemedText>
-          This template includes an example of an animated component. The{' '}
-          <ThemedText type="defaultSemiBold">components/HelloWave.tsx</ThemedText> component uses
-          the powerful{' '}
-          <ThemedText type="defaultSemiBold" style={{ fontFamily: Fonts.mono }}>
-            react-native-reanimated
-          </ThemedText>{' '}
-          library to create a waving hand animation.
-        </ThemedText>
-        {Platform.select({
-          ios: (
-            <ThemedText>
-              The <ThemedText type="defaultSemiBold">components/ParallaxScrollView.tsx</ThemedText>{' '}
-              component provides a parallax effect for the header image.
-            </ThemedText>
-          ),
-        })}
-      </Collapsible>
-    </ParallaxScrollView>
+
+        {loadError ? (
+          <View style={styles.errorOverlay}>
+            <Text style={styles.errorTitle}>
+              Could not load the setup page.
+            </Text>
+            <Text style={styles.errorText}>
+              Reconnecting to {currentUrl}...
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  headerImage: {
-    color: '#808080',
-    bottom: -90,
-    left: -35,
-    position: 'absolute',
+  screen: {
+    flex: 1,
+    backgroundColor: "#F5F8FC",
+    paddingTop: 30,
+    gap: 16,
   },
-  titleContainer: {
-    flexDirection: 'row',
+  header: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  headerCopy: {
+    flex: 1,
     gap: 8,
+    paddingLeft: 20,
+    paddingTop: 10,
+  },
+  kicker: {
+    color: "#0B5CAD",
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+  },
+  title: {
+    color: "#102A43",
+    fontSize: 30,
+    fontWeight: "800",
+  },
+  subtitle: {
+    color: "#486581",
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  refreshButton: {
+    position: "absolute",
+    bottom: 84,
+    right: 24,
+
+    alignItems: "center",
+    justifyContent: "center",
+
+    backgroundColor: "#0B5CAD",
+    borderRadius: 999,
+
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+
+    zIndex: 10,
+    elevation: 5, // Android shadow
+  },
+
+  refreshButtonPressed: {
+    opacity: 0.88,
+  },
+
+  refreshButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  webCard: {
+    flex: 1,
+    overflow: "hidden",
+    borderRadius: 0,
+    backgroundColor: "#FFFFFF",
+    shadowColor: "#102A43",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
+    elevation: 3,
+  },
+  webview: {
+    flex: 1,
+  },
+  loader: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  errorOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(16, 42, 67, 0.92)",
+    padding: 24,
+  },
+  errorTitle: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "800",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  errorText: {
+    color: "#D9E2EC",
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: "center",
+  },
+  homeButton: {
+    position: "absolute",
+    bottom: 24,
+    right: 24,
+
+    alignItems: "center",
+    justifyContent: "center",
+
+    backgroundColor: "#0B5CAD",
+    borderRadius: 999,
+
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+
+    zIndex: 10,
+    elevation: 5, // Android shadow
+  },
+
+  homeButtonPressed: {
+    opacity: 0.88,
   },
 });
